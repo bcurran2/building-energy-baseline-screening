@@ -1,10 +1,12 @@
 # Building Electricity Baseline Screening
 
-Screening ~1,600 commercial buildings for electricity use that runs above its own historical baseline. An end-to-end pipeline: Python ingestion into BigQuery, dbt models with data quality tests, automated runs in GitHub Actions, and a Tableau Public dashboard.
+Screening ~1,600 commercial buildings for electricity use that runs above its own historical baseline. An end-to-end pipeline: Python ingestion into BigQuery, dbt models with data quality tests, automated runs in GitHub Actions, and the same dashboard built in both Tableau Public and Power BI.
 
 **Live dashboard:** https://public.tableau.com/app/profile/brian.curran/viz/BuildingElectricalBaselineScreening/BuildingElectricityBaselineScreening
 
 ![Dashboard screenshot](dashboard.png)
+
+**Power BI version:** [`powerbi/`](powerbi) has the report file (`.pbix`) and a PDF export. See [Power BI version](#power-bi-version) below.
 
 ## Pipeline
 
@@ -16,6 +18,7 @@ flowchart LR
     D -->|"dbt marts"| E[("bdg2_marts")]
     E -->|"export/export_csv.py"| F["dashboard_data/*.csv"]
     F --> G["Tableau Public"]
+    F --> H["Power BI Desktop"]
 ```
 
 | Step | What it does | Code |
@@ -24,7 +27,7 @@ flowchart LR
 | Staging | Reshapes electricity from wide (1,578 building columns) to long (25.2M rows); types the metadata; renames weather columns. | [`transform/models/staging`](transform/models/staging) |
 | Intermediate | Joins readings to buildings and site weather, builds the 2016 baseline, compares 2017, and flags baseline-quality problems. | [`transform/models/intermediate`](transform/models/intermediate) |
 | Marts | The three tables the dashboard uses, with the same columns as the original exports. | [`transform/models/marts`](transform/models/marts) |
-| Export | Writes the marts to CSV for Tableau Public. | [`export/export_csv.py`](export/export_csv.py) |
+| Export | Writes the marts to CSV for Tableau Public and Power BI. | [`export/export_csv.py`](export/export_csv.py) |
 | Automation | CI on every push (lint, unit tests, dbt parse); full pipeline monthly or on demand. | [`.github/workflows`](.github/workflows) |
 
 `make docs` generates the dbt documentation site, including a lineage graph of every model.
@@ -87,6 +90,20 @@ The ingest code has its own unit tests in [`tests/`](tests): Git LFS pointer det
 - **Unpivot generated from warehouse metadata.** The 1,578-column unpivot is built from the raw table's own column list (a dbt macro), replacing the original `EXECUTE IMMEDIATE` dynamic SQL.
 - **Cost guardrail.** dbt is configured with `maximum_bytes_billed`, so any single query that would scan more than 20 GB fails instead of running.
 - **Flag, don't delete.** Buildings that fail a baseline-quality check keep a status instead of disappearing, so every number in the funnel can be traced.
+
+## Power BI version
+
+The same three dashboard CSVs, rebuilt as a Power BI report: [`powerbi/building-energy-baseline-screening.pbix`](powerbi/building-energy-baseline-screening.pbix), with a [PDF export](powerbi/building-energy-baseline-screening.pdf).
+
+![Power BI dashboard screenshot](powerbi/powerbi-dashboard.png)
+
+- **Model:** `monthly_by_building` many-to-one `building_summary` on `building_id`, single-direction filtering. `funnel` stands alone. The funnel stages sort by their `step` column, not alphabetically.
+- **DAX measures:** buildings compared, trustworthy buildings, buildings over 15%, and median % vs. baseline. They reproduce the pipeline's results exactly (1,451 / 1,089 / 51 / -2.2%).
+- **Calculated column:** `Baseline Group` (Trustworthy / Flagged) colors the scatter.
+- **Dynamic text:** the "May 2017: step up begins" note is a DAX measure that only shows for Moose_education_Maria, so it doesn't mislabel other buildings.
+- **Interactions:** the building dropdown filters only the monthly line chart; the funnel and scatter always show every building.
+
+To open it, install Power BI Desktop (free, Windows). The report imports the CSVs from `dashboard_data/`; if Power BI can't find them, point the data source at your local copy under **Transform data > Data source settings**.
 
 ## The analysis
 
@@ -157,7 +174,8 @@ The large files in that repo are stored with Git LFS. GitHub's "Download ZIP" an
 ingest/            Python: download source files, load to BigQuery (raw layer)
 transform/         dbt project: models, tests, macros, connection profile
 export/            Python: write the dashboard tables to CSV
-dashboard_data/    the CSVs the Tableau Public dashboard uses
+dashboard_data/    the CSVs both dashboards use
+powerbi/           the Power BI report (.pbix), PDF export, and screenshot
 tests/             Python unit tests
 .github/workflows/ CI and the scheduled pipeline
 sql/               the original hand-run BigQuery script this pipeline replaced
@@ -165,4 +183,4 @@ sql/               the original hand-run BigQuery script this pipeline replaced
 
 ## Tools
 
-BigQuery, dbt, Python, GitHub Actions, Tableau Public. I designed the analysis and the baseline method and wrote the original SQL with help from an AI assistant (Claude). Claude wrote most of the pipeline code (Python ingestion, dbt project, GitHub Actions); I ran it end to end and confirmed it reproduces the original results exactly.
+BigQuery, dbt, Python, GitHub Actions, Tableau Public, Power BI. I designed the analysis and the baseline method and wrote the original SQL with help from an AI assistant (Claude). Claude wrote most of the pipeline code (Python ingestion, dbt project, GitHub Actions); I ran it end to end and confirmed it reproduces the original results exactly. I built the Power BI report myself in Power BI Desktop, with step-by-step guidance from Claude.
