@@ -18,3 +18,4 @@ logs/
 *.json
 !transform/**/*.json
 .env
+transform/.user.yml
